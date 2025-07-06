@@ -9,3 +9,49 @@ Request counting | Counts requests within each fixed interval | Counts requests 
 Accuracy | Simple but can allow bursts at window edges | More accurate and smoother request control
 Implementation complexity | Easy to implement | Slightly more complex
 Best suited for | Simple rate limiting with relaxed constraints | Strict rate limits or when backend services are sensitive to bursts
+
+1. UseFixedWindow
+
+```
+builder.Services.AddHttpClient("Aircall", client =>
+{
+    client.BaseAddress = new Uri("https://api.aircall.io/");
+})
+.AddResilienceHandler("aircall-pipeline", pipeline =>
+{
+    pipeline.AddRateLimiter("rate-limiter", limiter =>
+    {
+        limiter.UseFixedWindow(options =>
+        {
+           options.PermitLimit = 60;
+           options.Window = TimeSpan.FromMinutes(1);
+           options.QueueProcessingOrder = QueueProcessingOrder.OldestFirst;
+           options.QueueLimit = 10;
+        });
+    });
+});
+```
+
+2. UseSlidingWindow
+
+```
+builder.Services.AddHttpClient("Aircall", client =>
+{
+    client.BaseAddress = new Uri("https://api.aircall.io/");
+})
+.AddResilienceHandler("aircall-pipeline", pipeline =>
+{
+    pipeline.AddRateLimiter("rate-limiter", limiter =>
+    {
+        limiter.UseSlidingWindow(options =>
+        {
+            options.PermitLimit = 60;
+            options.Window = TimeSpan.FromMinutes(1);
+            options.SegmentsPerWindow = 6;
+            options.QueueLimit = 10;
+        });
+    });
+});
+```
+
+
