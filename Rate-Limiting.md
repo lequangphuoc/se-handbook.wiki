@@ -1,4 +1,4 @@
-when a server api limit the requests per minute ex: 60 requests/minute. How we client API consumer can handle it?
+when a Public API limits the number of requests to its API ex: 60 requests per minute. How our client API consumer can handle it?
 
 ### Difference between Fixed Window and Sliding Window
 
