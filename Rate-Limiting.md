@@ -1,4 +1,6 @@
-when a Public API limits the number of requests to its API ex: 60 requests per minute. How our client API consumer can handle it?
+when a Public API limits the number of requests to its API ex: 60 requests per minute.
+the API is protected from excessive requests from individual clients. If a client exceeds the limit of 60 requests/minute, subsequent requests will receive a HTTP 429 Too Many Requests response. 
+How our client API consumer can handle it?
 
 ### Difference between Fixed Window and Sliding Window
 
