@@ -56,4 +56,6 @@ builder.Services.AddHttpClient("Aircall", client =>
 });
 ```
 
+If the following headers are available in API headers' responses when the rate limit has been reached, we can update on your API usage:
+![image](https://github.com/user-attachments/assets/3a08f06c-6bb5-4d6c-942a-207c8f9ced14)
 
