@@ -61,41 +61,75 @@ If the following headers are available in API headers' responses when the rate l
 ![image](https://github.com/user-attachments/assets/3a08f06c-6bb5-4d6c-942a-207c8f9ced14)
 
 ```
+using System.Net;
+using System.Net.Http;
+using System.Threading;
+using System.Threading.Tasks;
+
 public class ProactiveRateLimitHandler : DelegatingHandler
 {
+    // Sử dụng SemaphoreSlim để đảm bảo chỉ một luồng có thể cập nhật các biến tĩnh tại một thời điểm.
+    private static readonly SemaphoreSlim _semaphore = new SemaphoreSlim(1, 1);
+
     private static int _remainingRequests = 60;
-    private static DateTimeOffset? _resetTime = DateTimeOffset.UtcNow.AddMinutes(1);
+    private static DateTimeOffset _resetTime = DateTimeOffset.UtcNow.AddMinutes(1);
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
-        var delay = _resetTime.Value - DateTimeOffset.UtcNow;
-        
-        if (_remainingRequests < 5) 
+        await _semaphore.WaitAsync(cancellationToken); // Chờ để có quyền truy cập độc quyền.
+
+        try
         {
-            await Task.Delay(delay, cancellationToken);
+            // Chỉ delay khi số lượng request còn lại thấp VÀ thời gian reset vẫn còn trong tương lai.
+            if (_remainingRequests < 5 && _resetTime > DateTimeOffset.UtcNow)
+            {
+                var delay = _resetTime - DateTimeOffset.UtcNow;
+                if (delay > TimeSpan.Zero)
+                {
+                    await Task.Delay(delay, cancellationToken);
+                }
+            }
+        }
+        finally
+        {
+            _semaphore.Release(); // Giải phóng semaphore để các request khác có thể tiếp tục.
         }
 
         var response = await base.SendAsync(request, cancellationToken);
 
-        if (response.Headers.TryGetValues("X-AircallApi-Remaining", out var values))
+        // Lấy và phân tích các header một cách riêng biệt.
+        if (response.Headers.TryGetValues("X-AircallApi-Remaining", out var remainingValues))
         {
-            if (int.TryParse(values.FirstOrDefault(), out var remaining))
+            if (int.TryParse(remainingValues.FirstOrDefault(), out var remaining))
             {
                 Interlocked.Exchange(ref _remainingRequests, remaining);
             }
         }
 
-        if (response.StatusCode == HttpStatusCode.TooManyRequests || 
-            response.Headers.TryGetValues("X-AircallApi-Reset", out var values))
+        if (response.Headers.TryGetValues("X-AircallApi-Reset", out var resetValues))
         {
-            var resetValue = values.FirstOrDefault();
-            if (long.TryParse(resetValue, out var unixTimestamp))
+            if (long.TryParse(resetValues.FirstOrDefault(), out var unixTimestamp))
             {
+                // Chỉ cập nhật _resetTime, không cần gán lại cho một biến mới.
                 _resetTime = DateTimeOffset.FromUnixTimeSeconds(unixTimestamp);
             }
+        }
+        
+        // Nếu nhận được lỗi 429, ta cũng nên chờ cho đến khi thời gian reset.
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+             if (_resetTime > DateTimeOffset.UtcNow)
+             {
+                var delay = _resetTime - DateTimeOffset.UtcNow;
+                if (delay > TimeSpan.Zero)
+                {
+                    await Task.Delay(delay, cancellationToken);
+                }
+             }
         }
 
         return response;
     }
 }
+
 ```
